@@ -4,12 +4,15 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,7 +44,7 @@ func run(w io.Writer, window time.Duration, file string) error {
 		defer f.Close()
 		src = f
 	}
-	evs, err := parseLog(src)
+	evs, holds, err := parseLog(src)
 	if err != nil {
 		return err
 	}
@@ -55,6 +58,7 @@ func run(w io.Writer, window time.Duration, file string) error {
 		now = evs[len(evs)-1].at
 	}
 	cs := cycles(evs, now)
+	attachHolders(cs, holds)
 	if n := len(cs); file == "" && n > 0 && cs[n-1].open {
 		// The log only records charge at wakes and sleeps; ask for the reading now.
 		if pct, ac, ok := currentCharge(); ok {
@@ -91,48 +95,55 @@ func currentCharge() (pct int, ac, ok bool) {
 
 func render(w io.Writer, rs []row, since time.Time) {
 	fmt.Fprintf(w, "Since %s\n\n", since.Format("Mon Jan 2 15:04"))
+	defer fmt.Fprintln(w)
 	if len(rs) == 0 {
 		fmt.Fprintln(w, "No wakes in this window.")
 		return
 	}
 
-	table := [][]string{{"Time", "Battery", "Event", "Awake"}}
+	t := table{
+		header: []string{"Time", "Battery", "Event", "Awake"},
+		caps:   []int{0, 0, eventWidth},
+	}
 	var day string
 	for _, r := range rs {
 		d := r.start.Format("2006-01-02")
-		table = append(table, []string{timeCell(r, d != day), batteryCell(r), eventCell(r), awakeCell(r)})
+		event := eventCell(r)
+		if n := holdersNote(r); n != "" {
+			event += "\n" + n
+		}
+		t.add(timeCell(r, d != day), batteryCell(r), event, awakeCell(r))
 		day = d
 	}
-	writeTable(w, table)
+	t.write(w)
 }
 
-func writeTable(w io.Writer, table [][]string) {
-	widths := make([]int, len(table[0]))
-	for _, cells := range table {
-		for i, c := range cells {
-			widths[i] = max(widths[i], len(c))
+// eventWidth fits the longest one-line events, like a full wake opened by
+// the lid and closed by it, and wraps the lists of causes and holders.
+const eventWidth = 60
+
+// holdersNote lists who held long background wakes open, longest first.
+// The top three tell the story; past that it's a list of names.
+func holdersNote(r row) string {
+	const shown = 3
+	if len(r.holders) == 0 {
+		return ""
+	}
+	ps := slices.Collect(maps.Keys(r.holders))
+	slices.SortFunc(ps, func(a, b string) int {
+		if c := cmp.Compare(r.holders[b], r.holders[a]); c != 0 {
+			return c
 		}
+		return strings.Compare(a, b)
+	})
+	var parts []string
+	for _, p := range ps[:min(len(ps), shown)] {
+		parts = append(parts, p+" "+fmtDur(r.holders[p]))
 	}
-	line := func(cells []string) {
-		var b strings.Builder
-		for i, c := range cells {
-			if i == len(cells)-1 {
-				b.WriteString(c)
-				break
-			}
-			fmt.Fprintf(&b, "%-*s  ", widths[i], c)
-		}
-		fmt.Fprintln(w, strings.TrimRight(b.String(), " "))
+	if n := len(ps) - shown; n > 0 {
+		parts = append(parts, fmt.Sprintf("+%d more", n))
 	}
-	line(table[0])
-	rule := make([]string, len(widths))
-	for i, n := range widths {
-		rule[i] = strings.Repeat("-", n)
-	}
-	line(rule)
-	for _, cells := range table[1:] {
-		line(cells)
-	}
+	return "Kept awake by " + strings.Join(parts, ", ")
 }
 
 // timeCell names the date only on a day's first row, and pads the others

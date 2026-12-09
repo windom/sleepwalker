@@ -45,11 +45,13 @@ var (
 	infoRe    = regexp.MustCompile(`info="([^"]*)"`)
 )
 
-func parseLog(r io.Reader) ([]event, error) {
+func parseLog(r io.Reader) ([]event, []hold, error) {
 	sc := bufio.NewScanner(r)
 	// "Wake Requests" lines list every scheduled wake and run past the default 64 KB limit.
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	var evs []event
+	holds := holdTracker{open: map[string]hold{}}
+	var last time.Time
 	// Going to sleep logs the pending wake requests, so the latest list names
 	// the job behind the next timer wake.
 	var job string
@@ -58,8 +60,13 @@ func parseLog(r io.Reader) ([]event, error) {
 		if !ok {
 			continue
 		}
-		if cat == "Wake Requests" {
+		last = at
+		switch cat {
+		case "Wake Requests":
 			job = nextJob(msg)
+			continue
+		case "Assertions":
+			holds.see(at, msg)
 			continue
 		}
 		ev, ok := parseEvent(at, cat, msg, job)
@@ -72,9 +79,9 @@ func parseLog(r io.Reader) ([]event, error) {
 		evs = append(evs, ev)
 	}
 	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("read power log: %w", err)
+		return nil, nil, fmt.Errorf("read power log: %w", err)
 	}
-	return evs, nil
+	return evs, holds.finish(last), nil
 }
 
 func splitLine(line string) (at time.Time, cat, msg string, ok bool) {
@@ -202,20 +209,24 @@ func jobLabel(process, request, info string) string {
 	case strings.Contains(info, "osanalytics"):
 		return "analytics"
 	case strings.Contains(info, "mediaanalysisd"), strings.Contains(info, "photoanalysisd"):
-		return "photo analysis"
+		return "media analysis"
 	case info == "DHCP lease renewal":
 		return "DHCP renewal"
 	case request == "CSPNEvaluation":
 		return "powerd check"
 	case info == "":
-		return process + " " + request
+		// Assertion holders come through here with no request.
+		return strings.TrimSpace(process + " " + request)
 	}
 	// Scheduler jobs look like "com.apple.dasd:501:com.apple.bluetooth.CBMetrics"
 	// and alarms like "com.apple.alarm.user-invisible-<name>,938": keep the name.
 	name := info[strings.LastIndex(info, ":")+1:]
 	name, _, _ = strings.Cut(name, ",")
 	name = strings.TrimPrefix(name, "com.apple.alarm.user-invisible-")
-	return strings.TrimPrefix(name, "com.apple.")
+	if name = strings.TrimPrefix(name, "com.apple."); name == "" {
+		return process
+	}
+	return name
 }
 
 func sleepLabel(r string) string {

@@ -15,7 +15,8 @@ type cycle struct {
 	// so a drop that happened while asleep shows up on the wake after it.
 	before, after int
 	ac            bool
-	open          bool // still awake when the log ends
+	open          bool                     // still awake when the log ends
+	holders       map[string]time.Duration // who held a long background wake open, and for how long
 }
 
 func cycles(evs []event, now time.Time) []cycle {
@@ -75,6 +76,7 @@ type row struct {
 	ac              bool
 	awake, minAwake time.Duration
 	maxAwake        time.Duration
+	holders         map[string]time.Duration
 }
 
 func rows(cs []cycle) []row {
@@ -93,9 +95,10 @@ func rows(cs []cycle) []row {
 					r.causes = append(r.causes, x)
 				}
 			}
+			r.addHolders(c.holders)
 			continue
 		}
-		out = append(out, row{
+		r := row{
 			start: c.start, end: c.end,
 			full: c.full, open: c.open,
 			wakes:       1,
@@ -104,9 +107,20 @@ func rows(cs []cycle) []row {
 			from:        c.before, to: c.after,
 			ac:    c.ac,
 			awake: d, minAwake: d, maxAwake: d,
-		})
+		}
+		r.addHolders(c.holders)
+		out = append(out, r)
 	}
 	return out
+}
+
+func (r *row) addHolders(hs map[string]time.Duration) {
+	for p, d := range hs {
+		if r.holders == nil {
+			r.holders = map[string]time.Duration{}
+		}
+		r.holders[p] += d
+	}
 }
 
 // joins folds runs of background wakes in which the charge held steady,
