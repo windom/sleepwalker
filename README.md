@@ -17,14 +17,20 @@ Dec 09 13:31 - 15:18 ┊ 19%          ┊ Background wakes 8 (Apple Intelligence
 Quiet stretches where the charge held fold into one row; every change in
 charge gets its own.
 
-## Run
+## Install
 
 macOS only. Needs Go 1.27.
 
 ```bash
-go run .                       # the last 24 hours
-go run . -since 8h
-go run . -file saved-pmset.log # a log saved earlier, read as of its last line
+go install github.com/windom/sleepwalker@latest
+```
+
+## Run
+
+```bash
+sleepwalker                       # the last 24 hours
+sleepwalker -since 8h
+sleepwalker -file saved-pmset.log # a log saved earlier, read as of its last line
 ```
 
 Colors only show on a terminal. Set `NO_COLOR` to turn them off.
