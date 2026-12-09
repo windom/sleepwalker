@@ -109,10 +109,10 @@ func TestRun(t *testing.T) {
 		row("Dec 09 11:46 - 12:55", "28%", "Background wakes 2 (Wi-Fi/BT)", "5s–2m01s each"),
 		// The holders go on the Event cell's second line.
 		row("", "", "Kept awake by findmydeviced 2m00s", ""),
-		row("       13:13", "28% → 26%", "Background wake (Apple Intelligence)", "2s"),
-		row("       13:16", "26% → 19%", "Background wake (powerd check)", "6s"),
+		row("       13:13", "28% ↘ 26%", "Background wake (Apple Intelligence)", "2s"),
+		row("       13:16", "26% ↘ 19%", "Background wake (powerd check)", "6s"),
 		row("       13:31 - 13:44", "19%", "Background wakes 2 (SleepService, Wi-Fi/BT)", "2s–5s each"),
-		row("       15:19 - 16:02", "19% → 15%", "Full wake (lid opened, keyboard/trackpad) → lid closed", "42m49s"),
+		row("       15:19 - 16:02", "19% ↘ 15%", "Full wake (lid opened, keyboard/trackpad) → lid closed", "42m49s"),
 		"",
 		"",
 	}, "\n")

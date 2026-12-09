@@ -8,8 +8,8 @@ Time                 ┊ Battery      ┊ Event                                 
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┊┈┈┈┈┈┈┈┈┈┈┈┈┈┈┊┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┊┈┈┈┈┈┈┈┈┈┈┈
 Dec 09 13:31 - 15:18 ┊ 19%          ┊ Background wakes ×8 (Apple Intelligence, Wi-Fi/BT,       ┊ 2s–6s each
                      ┊              ┊ powerd check)                                            ┊
-       15:19 - 15:51 ┊ 19% → 14%    ┊ Full wake (lid opened, keyboard/trackpad) → lid closed   ┊ 31m56s
-       16:13 - 17:16 ┊ 45% → 91% AC ┊ Background wake (Wi-Fi/BT)                               ┊ 1h02m
+       15:19 - 15:51 ┊ 19% ↘ 14%    ┊ Full wake (lid opened, keyboard/trackpad) → lid closed   ┊ 31m56s
+       16:13 - 17:16 ┊ 45% ↗ 91% AC ┊ Background wake (Wi-Fi/BT)                               ┊ 1h02m
                      ┊              ┊ Kept awake by media analysis 1h00m,                      ┊
                      ┊              ┊ nand_task_scheduler 11m01s, findmydeviced 2m00s, +5 more ┊
 ```

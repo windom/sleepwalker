@@ -106,6 +106,10 @@ func render(w io.Writer, rs []row, since time.Time, color bool) {
 		caps:   []int{0, 0, eventWidth},
 		color:  color,
 	}
+	chargeWidth := 0
+	for _, r := range rs {
+		chargeWidth = max(chargeWidth, textWidth(charge(r)))
+	}
 	var day string
 	for _, r := range rs {
 		d := r.start.Format("2006-01-02")
@@ -116,7 +120,7 @@ func render(w io.Writer, rs []row, since time.Time, color bool) {
 		if d != day {
 			t.divide()
 		}
-		t.add(timeCell(r, d != day), batteryCell(r), event, awakeCell(r))
+		t.add(timeCell(r, d != day), batteryCell(r, chargeWidth), event, awakeCell(r))
 		day = d
 	}
 	t.write(w)
@@ -169,13 +173,23 @@ func timeCell(r row, withDate bool) string {
 	return prefix + s
 }
 
-func batteryCell(r row) string {
+func charge(r row) string {
 	s := pct(r.from)
-	if r.to != r.from {
-		s += " → " + pct(r.to)
+	switch {
+	case r.to > r.from:
+		s += " ↗ " + pct(r.to)
+	case r.to < r.from:
+		s += " ↘ " + pct(r.to)
 	}
+	return s
+}
+
+// batteryCell pads the charge to width before the AC mark, so the mark
+// sits flush right in the column whatever the charge reads.
+func batteryCell(r row, width int) string {
+	s := charge(r)
 	if r.ac {
-		s += " AC"
+		s += strings.Repeat(" ", width-textWidth(s)) + " AC"
 	}
 	return s
 }
