@@ -22,13 +22,13 @@ func main() {
 	window := flag.Duration("since", 24*time.Hour, "how far back to look")
 	file := flag.String("file", "", "read saved `pmset -g log` output instead of running pmset")
 	flag.Parse()
-	if err := run(os.Stdout, *window, *file); err != nil {
+	if err := run(os.Stdout, *window, *file, useColor()); err != nil {
 		fmt.Fprintln(os.Stderr, "sleepwalker:", err)
 		os.Exit(1)
 	}
 }
 
-func run(w io.Writer, window time.Duration, file string) error {
+func run(w io.Writer, window time.Duration, file string, color bool) error {
 	var src io.Reader
 	if file == "" {
 		out, err := exec.Command("pmset", "-g", "log").Output()
@@ -74,7 +74,7 @@ func run(w io.Writer, window time.Duration, file string) error {
 			break
 		}
 	}
-	render(w, rows(cs[first:]), since)
+	render(w, rows(cs[first:]), since, color)
 	return nil
 }
 
@@ -93,7 +93,7 @@ func currentCharge() (pct int, ac, ok bool) {
 	return pct, bytes.Contains(out, []byte("'AC Power'")), true
 }
 
-func render(w io.Writer, rs []row, since time.Time) {
+func render(w io.Writer, rs []row, since time.Time, color bool) {
 	fmt.Fprintf(w, "Since %s\n\n", since.Format("Mon Jan 2 15:04"))
 	defer fmt.Fprintln(w)
 	if len(rs) == 0 {
@@ -104,13 +104,17 @@ func render(w io.Writer, rs []row, since time.Time) {
 	t := table{
 		header: []string{"Time", "Battery", "Event", "Awake"},
 		caps:   []int{0, 0, eventWidth},
+		color:  color,
 	}
 	var day string
 	for _, r := range rs {
 		d := r.start.Format("2006-01-02")
-		event := eventCell(r)
-		if n := holdersNote(r); n != "" {
+		event := eventCell(r, color)
+		if n := holdersNote(r, color); n != "" {
 			event += "\n" + n
+		}
+		if d != day {
+			t.divide()
 		}
 		t.add(timeCell(r, d != day), batteryCell(r), event, awakeCell(r))
 		day = d
@@ -123,8 +127,9 @@ func render(w io.Writer, rs []row, since time.Time) {
 const eventWidth = 60
 
 // holdersNote lists who held long background wakes open, longest first.
-// The top three tell the story; past that it's a list of names.
-func holdersNote(r row) string {
+// The top three tell the story; past that it's a list of names. Like the
+// event above it, only its label is colored.
+func holdersNote(r row, color bool) string {
 	const shown = 3
 	if len(r.holders) == 0 {
 		return ""
@@ -143,7 +148,7 @@ func holdersNote(r row) string {
 	if n := len(ps) - shown; n > 0 {
 		parts = append(parts, fmt.Sprintf("+%d more", n))
 	}
-	return "Kept awake by " + strings.Join(parts, ", ")
+	return paint(color, keptAwake, "Kept awake by") + " " + strings.Join(parts, ", ")
 }
 
 // timeCell names the date only on a day's first row, and pads the others
@@ -167,7 +172,7 @@ func timeCell(r row, withDate bool) string {
 func batteryCell(r row) string {
 	s := pct(r.from)
 	if r.to != r.from {
-		s += " -> " + pct(r.to)
+		s += " → " + pct(r.to)
 	}
 	if r.ac {
 		s += " AC"
@@ -175,24 +180,26 @@ func batteryCell(r row) string {
 	return s
 }
 
-func eventCell(r row) string {
+// eventCell colors the kind of wake, so the times someone used the Mac
+// stand apart from the times it woke on its own.
+func eventCell(r row, color bool) string {
 	var b strings.Builder
 	switch {
 	case r.full:
-		b.WriteString("Full wake")
+		b.WriteString(paint(color, fullWake, "Full wake"))
 	case r.wakes == 1:
-		b.WriteString("Background wake")
+		b.WriteString(paint(color, backgroundWake, "Background wake"))
 	default:
-		fmt.Fprintf(&b, "Background wakes x%d", r.wakes)
+		b.WriteString(paint(color, backgroundWake, fmt.Sprintf("Background wakes ×%d", r.wakes)))
 	}
 	if len(r.causes) > 0 {
 		fmt.Fprintf(&b, " (%s)", strings.Join(r.causes, ", "))
 	}
 	switch {
 	case r.full && r.open:
-		b.WriteString(" -> still awake")
+		b.WriteString(" → still awake")
 	case r.full && r.sleepReason != "":
-		b.WriteString(" -> " + r.sleepReason)
+		b.WriteString(" → " + r.sleepReason)
 	}
 	return b.String()
 }
@@ -208,7 +215,7 @@ func awakeCell(r row) string {
 	if lo == hi {
 		return lo + " each"
 	}
-	return lo + "-" + hi + " each"
+	return lo + "–" + hi + " each"
 }
 
 func pct(p int) string {
