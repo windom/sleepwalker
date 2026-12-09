@@ -37,6 +37,12 @@ var (
 	chargeRe      = regexp.MustCompile(`(?i)using (ac|batt)\s*\(charge:\s*(\d+)`)
 	wakeCauseRe   = regexp.MustCompile(`due to (.*?) Using `)
 	sleepReasonRe = regexp.MustCompile(`due to '([^']*)'`)
+
+	// The request the timer was set for is the one marked with a star.
+	starredRe = regexp.MustCompile(`\[\*([^\]]*)\]`)
+	processRe = regexp.MustCompile(`process=(\S+)`)
+	requestRe = regexp.MustCompile(`request=(\S+)`)
+	infoRe    = regexp.MustCompile(`info="([^"]*)"`)
 )
 
 func parseLog(r io.Reader) ([]event, error) {
@@ -44,10 +50,26 @@ func parseLog(r io.Reader) ([]event, error) {
 	// "Wake Requests" lines list every scheduled wake and run past the default 64 KB limit.
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	var evs []event
+	// Going to sleep logs the pending wake requests, so the latest list names
+	// the job behind the next timer wake.
+	var job string
 	for sc.Scan() {
-		if ev, ok := parseLine(sc.Text()); ok {
-			evs = append(evs, ev)
+		at, cat, msg, ok := splitLine(sc.Text())
+		if !ok {
+			continue
 		}
+		if cat == "Wake Requests" {
+			job = nextJob(msg)
+			continue
+		}
+		ev, ok := parseEvent(at, cat, msg, job)
+		if !ok {
+			continue
+		}
+		if ev.kind != sleep {
+			job = ""
+		}
+		evs = append(evs, ev)
 	}
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("read power log: %w", err)
@@ -55,21 +77,21 @@ func parseLog(r io.Reader) ([]event, error) {
 	return evs, nil
 }
 
-func parseLine(line string) (event, bool) {
+func splitLine(line string) (at time.Time, cat, msg string, ok bool) {
 	if len(line) <= len(stampLayout) {
-		return event{}, false
+		return at, "", "", false
 	}
 	at, err := time.Parse(stampLayout, line[:len(stampLayout)])
 	if err != nil {
-		return event{}, false
+		return at, "", "", false
 	}
-	cat, msg, ok := strings.Cut(line[len(stampLayout)+1:], "\t")
-	if !ok {
-		return event{}, false
-	}
+	cat, msg, ok = strings.Cut(line[len(stampLayout)+1:], "\t")
+	return at, strings.TrimSpace(cat), msg, ok
+}
 
+func parseEvent(at time.Time, cat, msg, job string) (event, bool) {
 	ev := event{at: at, charge: -1}
-	switch strings.TrimSpace(cat) {
+	switch cat {
 	case "Sleep":
 		ev.kind = sleep
 		if m := sleepReasonRe.FindStringSubmatch(msg); m != nil {
@@ -84,7 +106,7 @@ func parseLine(line string) (event, bool) {
 	}
 	if ev.kind != sleep {
 		if m := wakeCauseRe.FindStringSubmatch(msg); m != nil {
-			ev.causes = wakeCauses(m[1])
+			ev.causes = wakeCauses(m[1], job)
 		}
 	}
 	if m := chargeRe.FindStringSubmatch(msg); m != nil {
@@ -97,30 +119,46 @@ func parseLine(line string) (event, bool) {
 // wakeCauses turns "smc.70070000 lid SMC.OutboxNotEmpty/HID Activity" into
 // [lid opened, keyboard/trackpad]. Words with a dot in them are hardware
 // addresses and register names, which mean nothing to a person.
-func wakeCauses(raw string) []string {
+//
+// "rtc" means a timer fired, and the part after its slash says only what kind
+// of timer (SleepService, Maintenance). When the job that set it is known,
+// it takes that part's place.
+func wakeCauses(raw, job string) []string {
 	var out []string
+	add := func(l string) {
+		if l != "" && !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	afterRTC := false
 	for part := range strings.SplitSeq(raw, "/") {
 		var words []string
-		for _, w := range strings.Fields(part) {
-			if !strings.Contains(w, ".") {
+		hasRTC := false
+		for w := range strings.FieldsSeq(part) {
+			switch {
+			case w == "rtc":
+				hasRTC = true
+			case !strings.Contains(w, "."):
 				words = append(words, w)
 			}
 		}
-		if len(words) == 0 {
-			continue
+		if len(words) > 0 {
+			l := causeLabel(strings.Join(words, " "))
+			if afterRTC && job != "" {
+				l = job
+			}
+			add(l)
 		}
-		if l := causeLabel(strings.Join(words, " ")); l != "" && !slices.Contains(out, l) {
-			out = append(out, l)
-		}
+		afterRTC = hasRTC
+	}
+	if afterRTC {
+		add(job)
 	}
 	return out
 }
 
 func causeLabel(s string) string {
 	switch {
-	case s == "rtc":
-		// A timer fired; the part after the slash says which job asked for it.
-		return ""
 	case strings.Contains(s, "wifibt"), strings.Contains(s, "bluetooth"):
 		return "Wi-Fi/BT"
 	case s == "lid":
@@ -133,6 +171,51 @@ func causeLabel(s string) string {
 		return "maintenance"
 	}
 	return s
+}
+
+// nextJob names the starred request in a "Wake Requests" line, or returns ""
+// when none is starred.
+func nextJob(msg string) string {
+	m := starredRe.FindStringSubmatch(msg)
+	if m == nil {
+		return ""
+	}
+	field := func(re *regexp.Regexp) string {
+		if f := re.FindStringSubmatch(m[1]); f != nil {
+			return f[1]
+		}
+		return ""
+	}
+	return jobLabel(field(processRe), field(requestRe), field(infoRe))
+}
+
+func jobLabel(process, request, info string) string {
+	switch {
+	case strings.Contains(info, "intelligenceplatform"):
+		return "Apple Intelligence"
+	case strings.Contains(info, "travelEngine"):
+		return "calendar travel time"
+	case info == "com.apple.obc":
+		return "optimized charging"
+	case strings.Contains(info, "Weekly Usage Report"):
+		return "Screen Time report"
+	case strings.Contains(info, "osanalytics"):
+		return "analytics"
+	case strings.Contains(info, "mediaanalysisd"), strings.Contains(info, "photoanalysisd"):
+		return "photo analysis"
+	case info == "DHCP lease renewal":
+		return "DHCP renewal"
+	case request == "CSPNEvaluation":
+		return "powerd check"
+	case info == "":
+		return process + " " + request
+	}
+	// Scheduler jobs look like "com.apple.dasd:501:com.apple.bluetooth.CBMetrics"
+	// and alarms like "com.apple.alarm.user-invisible-<name>,938": keep the name.
+	name := info[strings.LastIndex(info, ":")+1:]
+	name, _, _ = strings.Cut(name, ",")
+	name = strings.TrimPrefix(name, "com.apple.alarm.user-invisible-")
+	return strings.TrimPrefix(name, "com.apple.")
 }
 
 func sleepLabel(r string) string {
