@@ -10,7 +10,9 @@ import (
 // table lays out rows in aligned columns. A cell may hold several
 // lines, separated by "\n", and a column with a cap wraps its lines at word
 // boundaries to fit, so one long cell can't push every later column right.
-// Cells may carry color escapes; they take no room.
+// Cells may carry color escapes; they take no room. A tab splits a line:
+// what follows it sits flush right in the column, and only what precedes
+// it wraps.
 type table struct {
 	header []string
 	caps   []int // per column; 0 means no cap
@@ -43,17 +45,22 @@ func (t *table) write(w io.Writer) {
 	}
 	widths := make([]int, cols)
 	for i, h := range t.header {
-		widths[i] = textWidth(h)
+		widths[i] = lineWidth(h)
 	}
 	lines := make([][][]string, len(t.rows))
 	for r, cells := range t.rows {
 		lines[r] = make([][]string, cols)
 		for c, cell := range cells {
 			for para := range strings.SplitSeq(cell, "\n") {
-				lines[r][c] = append(lines[r][c], carrySGR(wrap(para, t.cap(c)))...)
+				left, right, split := strings.Cut(para, "\t")
+				ls := carrySGR(wrap(left, t.cap(c)))
+				if split {
+					ls[len(ls)-1] += "\t" + right
+				}
+				lines[r][c] = append(lines[r][c], ls...)
 			}
 			for _, l := range lines[r][c] {
-				widths[c] = max(widths[c], textWidth(l))
+				widths[c] = max(widths[c], lineWidth(l))
 			}
 		}
 	}
@@ -88,7 +95,7 @@ func (t *table) write(w io.Writer) {
 		for i, n := range widths {
 			var c string
 			if i < len(cells) {
-				c = cells[i]
+				c = fill(cells[i], n)
 			}
 			if i > 0 {
 				b.WriteString(sep)
@@ -162,6 +169,26 @@ func wrap(s string, width int) []string {
 		}
 	}
 	return append(out, cur)
+}
+
+// lineWidth is the room a line needs: a split line keeps at least one space
+// between its two sides.
+func lineWidth(l string) int {
+	left, right, split := strings.Cut(l, "\t")
+	if !split {
+		return textWidth(l)
+	}
+	return textWidth(left) + 1 + textWidth(right)
+}
+
+// fill widens a split line to width, pushing its right side to the edge.
+func fill(l string, width int) string {
+	left, right, split := strings.Cut(l, "\t")
+	if !split {
+		return l
+	}
+	gap := width - textWidth(left) - textWidth(right)
+	return left + strings.Repeat(" ", gap) + right
 }
 
 // textWidth counts the characters a terminal shows: not bytes, and not

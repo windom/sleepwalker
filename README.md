@@ -6,7 +6,7 @@ shows when your Mac woke, why, how long it stayed up and what it cost.
 ```
 Time                 ┊ Battery      ┊ Event                                                    ┊ Awake
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┊┈┈┈┈┈┈┈┈┈┈┈┈┈┈┊┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┊┈┈┈┈┈┈┈┈┈┈┈
-Dec 09 13:31 - 15:18 ┊ 19%          ┊ Background wakes ×8 (Apple Intelligence, Wi-Fi/BT,       ┊ 2s–6s each
+Dec 09 13:31 - 15:18 ┊ 19%          ┊ Background wakes 8 (Apple Intelligence, Wi-Fi/BT,        ┊ 2s-6s each
                      ┊              ┊ powerd check)                                            ┊
        15:19 - 15:51 ┊ 19% ↘ 14%    ┊ Full wake (lid opened, keyboard/trackpad) → lid closed   ┊ 31m56s
        16:13 - 17:16 ┊ 45% ↗ 91% AC ┊ Background wake (Wi-Fi/BT)                               ┊ 1h02m

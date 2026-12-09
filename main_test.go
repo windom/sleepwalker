@@ -106,12 +106,12 @@ func TestRun(t *testing.T) {
 		"",
 		row("Time", "Battery", "Event", "Awake"),
 		rule,
-		row("Dec 09 11:46 - 12:55", "28%", "Background wakes 2 (Wi-Fi/BT)", "5s–2m01s each"),
+		row("Dec 09 11:46 - 12:55", "28%", "Background wakes 2 (Wi-Fi/BT)", "5s-2m01s each"),
 		// The holders go on the Event cell's second line.
 		row("", "", "Kept awake by findmydeviced 2m00s", ""),
 		row("       13:13", "28% ↘ 26%", "Background wake (Apple Intelligence)", "2s"),
 		row("       13:16", "26% ↘ 19%", "Background wake (powerd check)", "6s"),
-		row("       13:31 - 13:44", "19%", "Background wakes 2 (SleepService, Wi-Fi/BT)", "2s–5s each"),
+		row("       13:31 - 13:44", "19%", "Background wakes 2 (SleepService, Wi-Fi/BT)", "2s-5s each"),
 		row("       15:19 - 16:02", "19% ↘ 15%", "Full wake (lid opened, keyboard/trackpad) → lid closed", "42m49s"),
 		"",
 		"",
@@ -329,6 +329,29 @@ func TestTableNonASCIIAndExtraCells(t *testing.T) {
 		"┈┈┈┈┈┊┈┈┈┊┈┈┈┈┈┈",
 		"café ┊ x ┊",
 		"tea  ┊ y ┊ extra",
+		"",
+	}, "\n")
+	if got.String() != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got.String(), want)
+	}
+}
+
+// A tab pushes the rest of a line flush right, in any column, and only
+// the part before it wraps.
+func TestTableSplitCells(t *testing.T) {
+	tb := table{header: []string{"A", "B"}, caps: []int{0, 5}}
+	tb.add("45% ↗ 91%\tAC", "x")
+	tb.add("100%\tAC", "aa bb cc\tX")
+	tb.add("19%", "y")
+	var got strings.Builder
+	tb.write(&got)
+	want := strings.Join([]string{
+		"A            ┊ B",
+		"┈┈┈┈┈┈┈┈┈┈┈┈┈┊┈┈┈┈┈┈",
+		"45% ↗ 91% AC ┊ x",
+		"100%      AC ┊ aa bb",
+		"             ┊ cc  X",
+		"19%          ┊ y",
 		"",
 	}, "\n")
 	if got.String() != want {
