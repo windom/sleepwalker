@@ -190,7 +190,7 @@ func eventCell(r row, color bool) string {
 	case r.wakes == 1:
 		b.WriteString(paint(color, backgroundWake, "Background wake"))
 	default:
-		b.WriteString(paint(color, backgroundWake, fmt.Sprintf("Background wakes ×%d", r.wakes)))
+		b.WriteString(paint(color, backgroundWake, fmt.Sprintf("Background wakes %d", r.wakes)))
 	}
 	if len(r.causes) > 0 {
 		fmt.Fprintf(&b, " (%s)", strings.Join(r.causes, ", "))
@@ -199,7 +199,8 @@ func eventCell(r row, color bool) string {
 	case r.full && r.open:
 		b.WriteString(" → still awake")
 	case r.full && r.sleepReason != "":
-		b.WriteString(" → " + r.sleepReason)
+		b.WriteString(" → ")
+		b.WriteString(r.sleepReason)
 	}
 	return b.String()
 }

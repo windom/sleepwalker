@@ -106,12 +106,12 @@ func TestRun(t *testing.T) {
 		"",
 		row("Time", "Battery", "Event", "Awake"),
 		rule,
-		row("Dec 09 11:46 - 12:55", "28%", "Background wakes ×2 (Wi-Fi/BT)", "5s–2m01s each"),
+		row("Dec 09 11:46 - 12:55", "28%", "Background wakes 2 (Wi-Fi/BT)", "5s–2m01s each"),
 		// The holders go on the Event cell's second line.
 		row("", "", "Kept awake by findmydeviced 2m00s", ""),
 		row("       13:13", "28% → 26%", "Background wake (Apple Intelligence)", "2s"),
 		row("       13:16", "26% → 19%", "Background wake (powerd check)", "6s"),
-		row("       13:31 - 13:44", "19%", "Background wakes ×2 (SleepService, Wi-Fi/BT)", "2s–5s each"),
+		row("       13:31 - 13:44", "19%", "Background wakes 2 (SleepService, Wi-Fi/BT)", "2s–5s each"),
 		row("       15:19 - 16:02", "19% → 15%", "Full wake (lid opened, keyboard/trackpad) → lid closed", "42m49s"),
 		"",
 		"",
@@ -416,8 +416,8 @@ func TestEventColors(t *testing.T) {
 	bg := row{wakes: 3, causes: []string{"Wi-Fi/BT"}}
 	for _, tc := range []struct{ got, want string }{
 		{eventCell(full, true), paint(true, fullWake, "Full wake") + " (lid opened) → lid closed"},
-		{eventCell(bg, true), paint(true, backgroundWake, "Background wakes ×3") + " (Wi-Fi/BT)"},
-		{eventCell(bg, false), "Background wakes ×3 (Wi-Fi/BT)"},
+		{eventCell(bg, true), paint(true, backgroundWake, "Background wakes 3") + " (Wi-Fi/BT)"},
+		{eventCell(bg, false), "Background wakes 3 (Wi-Fi/BT)"},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("got %q, want %q", tc.got, tc.want)
